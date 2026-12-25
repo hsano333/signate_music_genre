@@ -7,8 +7,6 @@ from sklearn.linear_model import LinearRegression
 from dataset.src.simple_dataset import SimpleDataset
 from sklearn.preprocessing import StandardScaler
 from sklearn.compose import ColumnTransformer
-from statsmodels.tsa.seasonal import seasonal_decompose
-from statsmodels.tsa.seasonal import STL
 
 # from sklearn.linear_model import LinearRegression as LR
 from sklearn.linear_model import Ridge as LR
@@ -44,9 +42,6 @@ import random
 
 from common.my_enum import MLTask
 
-# from models.linear_regression.my_linear_regression import MyLinearRegression
-from dataset.src.time_dataset import TimeDataset
-
 import joblib
 
 import pandas as pd
@@ -58,9 +53,6 @@ from torchvision import transforms
 class ProcessedDataset(Dataset):
     def __init__(self, config, name="processed_dataset"):
         current_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../")
-        # 2012/4/1 Sunday 2016/4/1 friday
-        self.start_day = "2011-04-01"
-        self.first_day = "2012-04-01"
         self.default_path = (
             Path(os.path.dirname(os.path.abspath(__file__)))
             / "../"
@@ -90,9 +82,6 @@ class ProcessedDataset(Dataset):
 
     def get_submit_id(self):
         return self.submit_id, self.original_test_id
-
-    def get_timedata(self):
-        return self.trend, self.seasonal, self.week_seasonal
 
     def get_time_model(self):
         return self.future
@@ -453,7 +442,6 @@ class ProcessedDataset(Dataset):
     def get_future(self, train, test):
         # for_predict = train[train["datetime"] >= self.first_day]
         for_predict = train[train.notna()]
-        print(f"{for_predict["trend"]=}")
 
         lr_predict = LR()
         start_date = for_predict["datetime"].min()
@@ -461,172 +449,84 @@ class ProcessedDataset(Dataset):
         print(f"{start_date=}")
         X = (for_predict["datetime"] - start_date).dt.days.values.reshape(-1, 1)
         for_test = (test["datetime"] - start_date).dt.days.values.reshape(-1, 1)
-        y = for_predict["trend"].values
         print(f"{X.shape=}, {y.shape=}")
         lr_predict.fit(X, y)
         return lr_predict, for_test
 
-    def train_stl(self, train):
-        train = train.copy()
-        train["y"] = train["y"].replace(0, np.nan)
-        # y = y.replace(-1, np.nan)
-        train["y"] = train["y"].clip(lower=0)
-        train["y"] = train["y"].interpolate(method="linear")
+    def my_preprocessing(self, train_df, test_df):
+        genere = train_df[["genre"]]
 
-        # print(f"{train["y"]=}")
-        # print("0の数:", (train["y"] == 0).sum())
-        # print("負の数の数:", (train["y"] < 0).sum())
-        # print("欠損(NaN)の数:", train["y"].isna().sum())
-        seasonal_week = seasonal_decompose(
-            train["y"],
-            # np.log(tmp_y),
-            period=7,
-            model="additive",
-            two_sided=False,
-            # filt=np.ones(365) / 365,
+        # all_df = pd.concat([train_df.drop(columns=["genre"]), test_df], axis=1)
+        all_df = pd.concat(
+            [train_df.drop(columns=["genre"]), test_df], axis=0
+        ).reset_index(drop=True)
+
+        split_df = all_df["tempo"].str.split("-", n=1, expand=True)
+        all_df["lower_tempo"] = split_df[0].astype(np.int64)
+        all_df["upper_tempo"] = split_df[1].astype(np.int64)
+        all_df = all_df.drop(columns=["tempo"])
+
+        numeric_cols = [
+            "popularity",
+            "duration_ms",
+            "acousticness",
+            "positiveness",
+            "danceability",
+            "loudness",
+            "energy",
+            "liveness",
+            "speechiness",
+            "instrumentalness",
+            "lower_tempo",
+            "upper_tempo",
+        ]  # 標準化したい数値列
+        categorical_cols = [
+            "region",
+        ]  # One-Hotエンコーディングしたいラベル列
+        my_scaler = StandardScaler()
+
+        preprocessor = ColumnTransformer(
+            transformers=[
+                ("num", StandardScaler(), numeric_cols),
+                (
+                    "cat",
+                    OneHotEncoder(
+                        drop="first", sparse_output=False, handle_unknown="ignore"
+                    ),
+                    categorical_cols,
+                ),
+            ],
+            remainder="passthrough",  # 指定しなかった列がある場合の処理（今回は全指定なので影響なし）
         )
 
-        train["week_seasonal"] = seasonal_week.seasonal.to_numpy()
-        train["y"] = train["y"] - train["week_seasonal"]
-        print("負の数の数:", (train["y"] < 0).sum())
-        week_min_value = abs(min(train["y"])) + 1
-        train["week_min_value"] = week_min_value
-        train["y"] = train["y"] + week_min_value
-        # print(f"{min(train["y"])=}")
-        # print(f"{min(train["y"])=}")
-        # print(f"{min(train["y"])=}")
-        print("0の数:", (train["y"] == 0).sum())
-        print("負の数の数:", (train["y"] < 0).sum())
-        print("欠損(NaN)の数:", train["y"].isna().sum())
-        print("yの数:", train["y"].shape)
-        # tmp_y = train["y"].replace(0, 0.00000001)
-        # tmp_y = train["y"].replace(np.nan, 0.00000001)
-        # train["y"] = train[""].replace(0
+        # 4. 変換の実行（numpyの配列として出力される）
+        tmp_train = all_df
 
-        leap_day_mask = (train["datetime"].dt.month == 2) & (
-            train["datetime"].dt.day == 29
-        )
+        select_columns = categorical_cols + numeric_cols
 
-        # --------------------------------
-        # 1. 2月29日を含むデータでSTL
-        # --------------------------------
-        seasonal_val = 311
-        # result_with_leap_day = STL(
-        #    np.log(train["y"]),
-        #    period=365,
-        #    seasonal= seasonal_val,
-        #    robust=True,
-        # ).fit()
-        result_with_leap_day = seasonal_decompose(
-            np.log1p(train["y"]),
-            # np.log(tmp_y),
-            period=365,
-            model="additive",
-            two_sided=False,
-            # filt=np.ones(365) / 365,
-        )
+        # df_concat = pd.concat(
+        #     [tmp_train[select_columns], test[select_columns]], axis=0, ignore_index=True
+        # )
+        # print(f"{df_concat.shape=}")
+        # print(f"{df_concat.columns=}")
+        train_df = all_df[all_df["index"] <= 4045]
+        test_df = all_df[all_df["index"] > 4045]
+        preprocessor.fit(train_df)
+        # print(f"{tmp_train.shape=}")
+        # print(f"{test.shape=}")
+        transformed_train = preprocessor.transform(train_df)
+        transformed_test = preprocessor.transform(test_df)
 
-        # --------------------------------
-        # 2. 2月29日を除外したデータでSTL
-        # --------------------------------
-        data_without_leap_day = train.loc[~leap_day_mask]
+        feature_names = preprocessor.get_feature_names_out()
+        transformed_train = pd.DataFrame(transformed_train, columns=feature_names)
+        transformed_test = pd.DataFrame(transformed_test, columns=feature_names)
 
-        # result_without_leap_day = STL(
-        #    np.log(data_without_leap_day["y"]),
-        #    period=365,
-        #    seasonal= seasonal_val,
-        #    robust=True
-        # ).fit()
-        result_without_leap_day = seasonal_decompose(
-            np.log1p(data_without_leap_day["y"]),
-            period=365,
-            model="additive",
-            two_sided=False,
-            # filt=np.ones(365) / 365,
-        )
+        if "remainder__index" in transformed_train.columns:
+            transformed_train = transformed_train.drop(columns=["remainder__index"])
+        if "remainder__index" in transformed_test.columns:
+            transformed_test = transformed_test.drop(columns=["remainder__index"])
 
-        # --------------------------------
-        # 3. 結果を統合
-        # --------------------------------
-
-        # 元データをコピーして結果格納用DataFrameを作成
-        result_df = train.copy()
-
-        # 2月29日以外は除外版の結果を使用
-        result_df["seasonal"] = float("nan")
-        result_df["trend"] = float("nan")
-        result_df["resid"] = float("nan")
-        # print(f"{leap_day_mask=}")
-        # print(f"{result_with_leap_day.trend.shape=}")
-        # print(f"{result_with_leap_day.trend.shape=}")
-        # print(f"{result_with_leap_day.trend.shape=}")
-        # print(f"{result_with_leap_day.trend[0:30]=}")
-
-        result_df.loc[~leap_day_mask, "seasonal"] = (
-            result_without_leap_day.seasonal.to_numpy()
-        )
-        result_df.loc[~leap_day_mask, "trend"] = (
-            result_without_leap_day.trend.to_numpy()
-        )
-        result_df.loc[~leap_day_mask, "resid"] = (
-            result_without_leap_day.resid.to_numpy()
-        )
-
-        # 2月29日だけ含む版の結果で上書き
-        result_df.loc[leap_day_mask, "seasonal"] = (
-            result_with_leap_day.seasonal.to_numpy()[leap_day_mask.to_numpy()]
-        )
-        result_df.loc[leap_day_mask, "trend"] = result_with_leap_day.trend.to_numpy()[
-            leap_day_mask.to_numpy()
-        ]
-        result_df.loc[leap_day_mask, "resid"] = result_with_leap_day.resid.to_numpy()[
-            leap_day_mask.to_numpy()
-        ]
-        print(f"{result_df['trend']=}")
-        print(f"{result_df['trend']=}")
-        print(f"{result_df['trend'].shape=}")
-
-        train["seasonal"] = result_df["seasonal"]
-        train["trend"] = result_df["trend"]
-        train["resid"] = result_df["resid"]
-
-        # train["seasonal"] = np.exp(result_df["seasonal"])
-        # train["trend"] = np.exp(result_df["trend"])
-        # train["resid"] = np.exp(result_df["resid"])
-        print(f"{train.columns=}")
-        return train
-
-    def train_preprocessing(self, df, test_df):
-        df.loc[df["datetime"] == self.first_day, "price_am"] = 0
-        df.loc[df["datetime"] == self.first_day, "price_pm"] = 0
-        df[df["datetime"] == self.first_day]
-
-        df["year"] = df["datetime"].dt.year
-        df["month"] = df["datetime"].dt.month
-
-        # 年・月ごとの平均値を計算
-        monthly_mean = df.groupby(["year", "month"])["y"].mean()
-        print(f"{monthly_mean=}")
-        print(f"{monthly_mean=}")
-        print(f"{monthly_mean=}")
-
-        test_month1 = 0
-        test_month2 = 0
-        test_month3 = 0
-
-        # 前年の1〜3月の平均値を特徴量として追加
-        for month in range(1, 4):
-            df[f"prev_year_{month}"] = df.apply(
-                lambda row: monthly_mean.get((row["year"] - 1, month), float("nan")),
-                axis=1,
-            )
-        test_df["prev_year_1"] = monthly_mean.loc[(2016, 1)]
-        test_df["prev_year_2"] = monthly_mean.loc[(2016, 2)]
-        test_df["prev_year_3"] = monthly_mean.loc[(2016, 3)]
-        print(f"{df.iloc[60:80]=}")
-        print(f"{df.iloc[-80:-60]=}")
-        test_month_mean = monthly_mean.loc[(2011, slice(1, 3))]
-        return df, test_df
+        return transformed_train, transformed_test, genere
 
     def load(self, frac=1, overwrite=False, train=None, test=None):
         print(f"{os.path.exists(self.PREPOCESSED_PATH)=}")
@@ -640,108 +540,60 @@ class ProcessedDataset(Dataset):
             self.data = loaded_data["train"]
             self.test = loaded_data["test"]
             self.label = loaded_data["label"]
-            self.target_feature = loaded_data["target_feature"]
-            self.test_zero = loaded_data["zero"]
+            self.label_number = loaded_data["label_number"]
+            # self.target_feature = loaded_data["target_feature"]
             # self.time = loaded_data["datetime"]
-            self.trend = loaded_data["trend"]
-            self.seasonal = loaded_data["seasonal"]
-            self.week_seasonal = loaded_data["week_seasonal"]
-            self.week_min_value = loaded_data["week_min_value"]
             self.future = loaded_data["future"]
 
-            # self.target_feature = self.config["target_feature"]
+            self.target_feature = self.config["target_feature"]
             self.raw_label = loaded_data["raw_label"]
             self.submit_id = loaded_data["submit_id"]
             self.original_test_id = loaded_data["original_test_id"]
 
-            print(f"Data Load:{self.target_feature=}")
+            # print(f"Data Load:{self.target_feature=}")
             return
 
         print("Preprocessing dataset...")
 
         train_all = pd.read_csv(self.TRAIN_PATH)
         test_all = pd.read_csv(self.TEST_PATH)
-        # test_all["datetime"] = pd.to_datetime(test_all[self.config["submit_id"]])
-        # self.submit_id = test_all[["datetime"]]
 
-        self.original_test_id = test_all["datetime"]
-        train_all["datetime"] = pd.to_datetime(train_all["datetime"])
-        test_all["datetime"] = pd.to_datetime(test_all["datetime"])
-        # print(f"{train_all.columns=}")
-
-        train_all, test_all = self.train_preprocessing(train_all, test_all)
-        train = train_all[train_all["datetime"] >= self.start_day]
-        train = train.reset_index()
-        train = self.train_stl(train)
-        train = train[train["datetime"] >= self.first_day]
-        train = train.reset_index()
-        # print(f"No.0:{train_all.columns=}")
-        # print(f"No.0:{train.columns=}")
-        self.future, self.submit_id = self.get_future(train, test_all)
-        train.loc[train["close"] == 1, "y"] = 0
-        # test_all["datetime"] = for_test
-        # self.submit_id = for_test[["datetime"]]
-
+        self.submit_id = test_all["index"]
+        self.original_test_id = test_all["index"]
         self.target_feature = self.config["target_feature"]
+        self.raw_label = train_all[self.target_feature]
+        self.target = train_all[self.target_feature].astype(np.int64).to_numpy()
 
-        train_target = train["y"]
+        train_all, test_all, self.label = self.my_preprocessing(train_all, test_all)
+        print(f"{train_all.columns=}")
+        print(f"{test_all.columns=}")
 
-        # model additive
-        # print(f"No.1:{np.log1p(train["y"]).shape=}")
-        # print(f"No.1:{train["trend"].shape=}")
-        # print(f"No.1:{train["seasonal"].shape=}")
-        # print(f"No.1:{np.log1p(train["y"])=}")
-        # print(f"No.1:{train["trend"]=}")
-        # print(f"No.1:{train["seasonal"]=}")
-        train["yy"] = np.log1p(train["y"]) - (train["trend"] + train["seasonal"])
-        # train["yy"] = train["y"]
-        # print(f"No.2:{train["yy"].shape=}")
-        # print(f"No.2:{train["yy"].iloc[0:30]=}")
-        # print(f"No.2:{train["yy"].iloc[100:130]=}")
-        # print(f"No.2:{train["yy"].iloc[300:330]=}")
-        # print(f"No.2:{train["yy"].iloc[400:430]=}")
-        # print(f"No.2:{np.sum(abs(train['yy']) < 0.01)=}")
-        # model multiplicative
-        # train["yy"] = train["y"] / (train["trend"] * train["seasonal"])
-        # or
-        # train["yy"] = train["y"] / (train["trend"])
+        self.data = train_all
+        self.test = test_all
 
-        train = train.dropna()
-        # train = train[train["datetime"] >= "2012-04-01"]
-        self.raw_label = train[self.target_feature]
-        self.label = train["yy"].astype(np.float32).to_numpy()
-        self.data, self.test = self.onehot(train.drop(["y", "yy"], axis=1), test_all)
+        # self.label = train["yy"].astype(np.float32).to_numpy()
+        # self.data, self.test = self.onehot(train.drop(["y", "yy"], axis=1), test_all)
 
-        train_all = train_all[train_all["price_pm"] != -1]
-        test_all["zero"] = test_all["price_pm"] < 0
-        self.test_zero = test_all["zero"]
-
-        self.target = train_all["y"].astype(np.float32).to_numpy()
+        # self.target = train_all["y"].astype(np.float32).to_numpy()
         self.data = self.data.astype(np.float32).to_numpy()
         self.test = self.test.astype(np.float32).to_numpy()
-        self.trend = train["trend"]
-        self.week_min_value = train["week_min_value"]
-        self.seasonal = train["seasonal"]
-        self.week_seasonal = train["week_seasonal"]
 
-        # print(f"{self.target[0:30]=}")
-        # print(f"{self.target[-50:-20]=}")
-        # print(f"{self.label[0:30]=}")
-        # print(f"{self.label[-50:-20]=}")
+        unique = self.raw_label.unique()
+        self.le = LabelEncoder()
+        raw_np_label = self.le.fit_transform(self.label)
+        # print(f"{raw_np_label.shape=}")
+        # self.label = torch.from_numpy(raw_np_label)
+        self.label = raw_np_label
+        self.label_number = unique.shape[0]
+
         data_to_save = {
             "train": self.data,
             "test": self.test,
             "label": self.label,
-            "test_zero": self.test_zero,
+            "label_number": self.label_number,
             "submit_id": self.submit_id,
             "target": self.target,
-            "trend": self.trend,
-            "week_min_value": self.week_min_value,
-            "seasonal": self.seasonal,
-            "week_seasonal": self.week_seasonal,
-            "resid": train["resid"],
-            "future": self.future,
-            "target_feature": train.columns,
+            "target_feature": self.target_feature,
             "raw_label": self.raw_label,
             "original_test_id": self.original_test_id,
         }
@@ -778,7 +630,7 @@ class ProcessedDataset(Dataset):
         return self.data.shape[1]
 
     def get_label_number(self):
-        return self.label.shape[0]
+        return self.label_number
 
     def get_train_dataset(self):
         (train_data, train_label, test_data) = self.get_numpy_data()
@@ -800,9 +652,3 @@ class ProcessedDataset(Dataset):
 
     def get_base_day(self):
         return datetime.strptime(self.first_day, "%Y-%m-%d").date()
-
-    def get_zero_flag(self):
-        return self.test_zero
-
-    def get_week_min_value(self):
-        return self.week_min_value

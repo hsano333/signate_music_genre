@@ -9,36 +9,37 @@ import torch
 from common.utility import Utility
 
 from dataset.src.processed_dataset import ProcessedDataset
-from dataset.src.time_dataset import TimeDataset
-from dataset.src.processed_dataset_xgboost import ProcessedDatasetXGBoost
-from dataset.src.processed_dataset_torch import ProcessedDatasetTorch
 from sklearn.metrics import root_mean_squared_error
 from sklearn.linear_model import LinearRegression
 
 
 # 回帰
-from models.regression.mytorch.my_torch import MyTorch
-from models.regression.xgboost.my_xgboost import MyXGBoost
-from models.regression.catboost.my_catboost import MyCatBoost
-from models.regression.lightgbm.my_light_gbm import MyLightGBM
-from models.regression.randomforest.my_randomforest import MyRandomForest
-from models.regression.knn.my_knn import MyKNearestNeighbors
-from models.regression.svm.my_svm import MySupportVectorMachine
-from models.regression.ransac.my_ransac import MyRANSAC
-from models.regression.polynomial.my_polynomial import MyPolynomial
-from models.regression.linear_regression.my_linear_regression import MyLinearRegression
+# from models.regression.mytorch.my_torch import MyTorch
+# from models.regression.xgboost.my_xgboost import MyXGBoost
+# from models.regression.catboost.my_catboost import MyCatBoost
+# from models.regression.lightgbm.my_light_gbm import MyLightGBM
+# from models.regression.randomforest.my_randomforest import MyRandomForest
+# from models.regression.knn.my_knn import MyKNearestNeighbors
+# from models.regression.svm.my_svm import MySupportVectorMachine
+# from models.regression.ransac.my_ransac import MyRANSAC
+# from models.regression.polynomial.my_polynomial import MyPolynomial
+from models.regression.linear.my_linear import MyLinear
 from models.regression.ridge_regression.my_ridge_regression import MyRidgeRegression
 
 # 分類
-# from models.classification.mytorch.my_torch import MyTorch
-# from models.classification.xgboost.my_xgboost import MyXGBoost
-# from models.classification.lightgbm.my_light_gbm import MyLightGBM
-# from models.classification.randomforest.my_randomforest import MyRandomForest
-# from models.classification.knn.my_knn import MyKNearestNeighbors
-# from models.classification.svm.my_svm import MySupportVectorMachine
-from models.classification.logistic_regression.my_logistic_regression import (
+from models.classifier.mytorch.my_torch import MyTorch
+from models.classifier.xgboost.my_xgboost import MyXGBoost
+from models.classifier.catboost.my_catboost import MyCatBoost
+from models.classifier.lightgbm.my_light_gbm import MyLightGBM
+from models.classifier.randomforest.my_randomforest import MyRandomForest
+from models.classifier.knn.my_knn import MyKNearestNeighbors
+from models.classifier.svm.my_svm import MySupportVectorMachine
+from models.classifier.ransac.my_ransac import MyRANSAC
+from models.classifier.polynomial.my_polynomial import MyPolynomial
+from models.classifier.logistic_regression.my_logistic_regression import (
     MyLogisticRegression,
 )
+
 
 # import sklearn.metrics.accuracy_score
 from sklearn.metrics import (
@@ -73,7 +74,14 @@ def my_evaluation(y_true, y_pred):
     # for classifier
     # return mean_absolute_error(y_true, np.argmax(y_pred, axis=1))
     # for regressor
-    return mean_absolute_error(y_true, y_pred)
+    # return mean_absolute_error(y_true, y_pred)
+    print(f"{y_true.shape=}, {y_pred.shape=}")
+    if y_pred.ndim > 1:
+        y_pred = np.argmax(y_pred, axis=1)
+    score = f1_score(y_true, y_pred, average="macro")
+    print(f"{score=}")
+    # return f1_score(y_true, y_pred, average="macro")
+    return accuracy_score(y_true, y_pred)
 
 
 def my_last_evaluation(y_true, y_pred):
@@ -82,9 +90,9 @@ def my_last_evaluation(y_true, y_pred):
     # print(f"{y_true[0:15]=}, {y_pred[0:15]=}")
     # y_pred_class = np.round(y_pred).astype(int)
     if y_pred.ndim == 1:
-        return mean_absolute_error(y_true, y_pred.astype(np.float32))
+        return accuracy_score(y_true, y_pred.astype(np.float32))
     else:
-        return mean_absolute_error(y_true, np.argmax(y_pred, axis=1))
+        return accuracy_score(y_true, np.argmax(y_pred, axis=1))
 
 
 BaseEvaluation = my_evaluation
@@ -98,9 +106,9 @@ def make_models():
     my_torch = MyTorch
     mytorch = ["mytorch", dataset, my_torch, BaseEvaluation]
     randomforest = ["randomforest_regressor", dataset, MyRandomForest, BaseEvaluation]
-    light_gbm = ["lightgbm_regressor", dataset, MyLightGBM, BaseEvaluation]
+    light_gbm = ["lightgbm_classifier", dataset, MyLightGBM, BaseEvaluation]
     xgboost = ["xgboost_regressor", dataset, MyXGBoost, BaseEvaluation]
-    catboost = ["catboost_regressor", dataset, MyCatBoost, BaseEvaluation]
+    catboost = ["catboost_classifier", dataset, MyCatBoost, BaseEvaluation]
     logistic_regression = [
         "logistic_regression",
         dataset,
@@ -135,11 +143,12 @@ def make_predict_models():
         MyLogisticRegression,
         LastEvaluation,
     ]
+
     xgboost = ["result_xgboost", None, MyXGBoost, LastEvaluation]
     linear_regression = [
         "result_linear_regression",
         None,
-        MyLinearRegression,
+        MyLinear,
         LastEvaluation,
     ]
 
@@ -163,11 +172,11 @@ def get_train_models(models):
     selected_models = []
     names = [
         # "mytorch",
-        # # # # "svm",
-        "randomforest",
-        "xgboost",
+        # # # # # "svm",
+        # "randomforest",
+        # "xgboost",
         "catboost",
-        "lightgbm",
+        # "lightgbm",
         # "knn",
         # "ransac",
         # "poly",
@@ -182,8 +191,8 @@ def get_train_models(models):
 
 
 def get_predict_model(models):
-    selected_model = models["ridge_meta"]
-    # selected_model = models["logistic_regression"]
+    # selected_model = models["ridge_meta"]
+    selected_model = models["logistic_regression"]
     # selected_model = models["xgboost"]
     # selected_model = models["linear_regression"]
     return selected_model

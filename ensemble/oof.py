@@ -291,10 +291,10 @@ class OOF:
                 test = data["test"]
                 print("load:" + file_cv_trained_path)
 
-            preds.append(pred.reshape(-1, 1))
-            tests.append(test.reshape(-1, 1))
+            preds.append(pred)
+            tests.append(test)
             label = dataset.get_numpy_data()[1]
-            self.scores[name] = evaluation(label, pred.reshape(-1, 1))
+            self.scores[name] = evaluation(label, pred)
 
         result_pred = np.hstack(preds)
         result_test = np.hstack(tests)
@@ -326,9 +326,11 @@ class OOF:
         else:
             split_label = label[:, 0]
         # print(f"{split_label=}")
-        y_prob_all = np.zeros(len(data))
-        y_test_all = np.zeros(len(test))
-        y_true_all = np.zeros(len(data))
+
+        y_prob_all = np.zeros((len(data), label_number), np.float32)
+        y_test_all = np.zeros((len(test), label_number), np.float32)
+        y_true_all = np.zeros(len(data), np.float32)
+
         for i, (tr_idx, val_idx) in enumerate(kf.split(data, split_label)):
             # if i == 0:
             #     print(f"{tr_idx[0:200]=}")
@@ -373,15 +375,19 @@ class OOF:
             new_model.learn(i, params)
             new_model.reload()
             pred = new_model.forecast(torch.tensor(val_data.astype(np.float32)))
+            y_prob_all[val_idx] = pred.numpy()
             # print(f"{pred.shape=}, {val_data.shape=}, {train_data.shape=}")
-            preds.append(pred.numpy())
+            # preds.append(pred.numpy())
             # print(f"{preds[-1].shape=}, {len(preds)=}, {preds[0:10]=}")
             pred_test = new_model.forecast(torch.tensor(test.astype(np.float32)))
 
-            y_prob_all[val_idx] = pred.numpy().reshape(-1)  # Ensure y_prob_all is 1D
+            y_prob_all[val_idx] = pred.numpy()
+            y_true_all[val_idx] = val_label
+            y_test_all += pred_test.numpy()
+
             # y_true_all[val_idx] = val_label[:, 0]
-            y_true_all[val_idx] = val_label.reshape(-1)  # Ensure y_true_all is 1D
-            y_test_all += pred_test.numpy().reshape(-1)  # Ensure y_test_all is 1D
+            # y_true_all[val_idx] = val_label.reshape(-1)  # Ensure y_true_all is 1D
+            # y_test_all += pred_test.numpy().reshape(-1)  # Ensure y_test_all is 1D
 
         final_score = evaluation(y_true_all, y_prob_all)
         print(f"Out of Fold Final Score: {final_score:.4f}")
