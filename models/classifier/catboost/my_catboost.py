@@ -103,6 +103,10 @@ class MyCatBoost(IModel):
             return
 
         # y_pred = pred.argmax(axis=1)
+
+        # print(f"{pred=}")
+        # print(f"{val_label=}")
+
         score = self.evaluation(val_label, pred)
         print(f"CatBoost Score: {score:.4f}")
 

@@ -86,7 +86,7 @@ class MyLogisticRegression(IModel):
             print(f"Validation Score: {score:.4f}")
             return
 
-        # print(f"{params=}")
+        print(f"{params=}")
         logistic = LogisticRegression(
             **params,
             # random_state=self.random_state,
@@ -96,9 +96,17 @@ class MyLogisticRegression(IModel):
         # print(f"{params=}")
         # print(f"{train_data.shape=}, {train_label.shape=}")
         # print(f"{train_data[0]=}, {train_label[0]=}")
+
         self.model = logistic.fit(train_data, train_label)
 
-        y_pred = self.model.predict_proba(val_data)[:, 1]
+        y_pred = self.model.predict(val_data)
+        y_pred_preoba = self.model.predict_proba(val_data)
+        # print("y_pred:", type(y_pred), getattr(y_pred, "dtype", None), y_pred[:5])
+
+        # jy_pred = np.asarray(y_pred)
+        # if y_pred.ndim == 2:
+        # print(f"{y_pred=}")
+        # print(f"{val_label=}")
 
         # 評価
         score = self.evaluation(val_label, y_pred)
@@ -126,7 +134,7 @@ class MyLogisticRegression(IModel):
             )
 
     def forecast(self, data):
-        y_pred_proba = self.model.predict_proba(data.numpy())[:, 1]
+        y_pred_proba = self.model.predict_proba(data.numpy())
         return torch.tensor(y_pred_proba.astype(np.float32))
 
     # def get_model_params(self, trial, model_config):
@@ -247,3 +255,6 @@ class MyLogisticRegression(IModel):
         if penalty != "elasticnet":
             l1_ratio = None
             pass
+
+    def clear(self):
+        pass

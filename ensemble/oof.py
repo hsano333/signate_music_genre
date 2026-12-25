@@ -320,6 +320,7 @@ class OOF:
         preds_test = []
         va_idxes = []
         label_num = dataset.get_label_number()
+        print(f"{label_num=}")
 
         if label.ndim == 1:
             split_label = label

@@ -116,7 +116,10 @@ class MyXGBoost(IModel):
         if "n_estimators" in params:
             tmp_parms = copy.copy(params)
             self.n_estimators = tmp_parms.pop("n_estimators")
-        self.model = xgb.train(params, xgb_train, num_boost_round=self.n_estimators)
+        print(f"{self.n_estimators=}")
+        print(f"{xgb_train=}")
+        print(f"{params=}")
+        self.model = xgb.train(tmp_parms, xgb_train, num_boost_round=self.n_estimators)
 
         if "multi" in self.config["objective"]:
             y_pred = argmax(self.model.predict(xgb_train), axis=1)
@@ -154,16 +157,8 @@ class MyXGBoost(IModel):
 
     def forecast(self, data):
         xgb_forecast = xgb.DMatrix(data.numpy())
+        predictions = self.model.predict(xgb_forecast)
 
-        if "multi" in self.config["objective"]:
-            predictions = argmax(self.model.predict(xgb_forecast), axis=1)
-        elif "binary" in self.config["objective"]:
-            predictions = self.model.predict(xgb_forecast)
-            predictions = predictions.reshape(-1, 1)
-        elif "reg:squarederror" in self.config["objective"]:
-            predictions = self.model.predict(xgb_forecast)
-
-        # print(f"No.2:{predictions.shape=}")
         return torch.tensor(predictions.astype(np.float32))
 
     def get_model_params(self, trial, model_config):

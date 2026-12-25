@@ -105,9 +105,9 @@ def make_models():
 
     my_torch = MyTorch
     mytorch = ["mytorch", dataset, my_torch, BaseEvaluation]
-    randomforest = ["randomforest_regressor", dataset, MyRandomForest, BaseEvaluation]
+    randomforest = ["randomforest_classifier", dataset, MyRandomForest, BaseEvaluation]
     light_gbm = ["lightgbm_classifier", dataset, MyLightGBM, BaseEvaluation]
-    xgboost = ["xgboost_regressor", dataset, MyXGBoost, BaseEvaluation]
+    xgboost = ["xgboost_classifier", dataset, MyXGBoost, BaseEvaluation]
     catboost = ["catboost_classifier", dataset, MyCatBoost, BaseEvaluation]
     logistic_regression = [
         "logistic_regression",
@@ -171,11 +171,11 @@ def make_predict_models():
 def get_train_models(models):
     selected_models = []
     names = [
-        # "mytorch",
+        "mytorch",
         # # # # # "svm",
         # "randomforest",
         # "xgboost",
-        "catboost",
+        # "catboost",
         # "lightgbm",
         # "knn",
         # "ransac",

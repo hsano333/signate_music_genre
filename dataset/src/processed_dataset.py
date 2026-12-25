@@ -364,81 +364,6 @@ class ProcessedDataset(Dataset):
         # ) + 1
         return df
 
-    def onehot(self, train, test):
-        train = self.divide_date(train)
-        test = self.divide_date(test)
-        numeric_cols = [
-            "prev_year_1",
-            "prev_year_2",
-            "prev_year_3",
-        ]  # 標準化したい数値列
-        categorical_cols = [
-            "client",
-            "close",
-            "price_am",
-            "price_pm",
-            # "year",
-            "month",
-            "day_of_week",
-            "week_of_month",
-        ]  # One-Hotエンコーディングしたいラベル列
-        my_scaler = StandardScaler()
-
-        preprocessor = ColumnTransformer(
-            transformers=[
-                ("num", StandardScaler(), numeric_cols),
-                (
-                    "cat",
-                    OneHotEncoder(
-                        drop="first", sparse_output=False, handle_unknown="ignore"
-                    ),
-                    categorical_cols,
-                ),
-            ],
-            remainder="passthrough",  # 指定しなかった列がある場合の処理（今回は全指定なので影響なし）
-        )
-
-        # 4. 変換の実行（numpyの配列として出力される）
-        # tmp_train = train[train["datetime"] >= "22012-04-01"]
-        tmp_train = train
-        print(f"{tmp_train.columns=}")
-        onehot_columns = [
-            "client",
-            "close",
-            "price_am",
-            "price_pm",
-            # "year",
-            "month",
-            "day_of_week",
-            "week_of_month",
-        ]
-
-        # tmp_train = tmp_train[onehot_columns]
-        select_columns = onehot_columns + numeric_cols
-
-        df_concat = pd.concat(
-            [tmp_train[select_columns], test[select_columns]], axis=0, ignore_index=True
-        )
-        print(f"{df_concat.shape=}")
-        print(f"{df_concat.columns=}")
-        preprocessor.fit(df_concat)
-        print(f"{tmp_train.shape=}")
-        print(f"{test.shape=}")
-        transformed_train = preprocessor.transform(tmp_train)
-        transformed_test = preprocessor.transform(test)
-        print(f"{transformed_train.shape=}")
-        print(f"{transformed_test.shape=}")
-
-        # my_scaler.fit(train[["y"]])
-
-        # 5. 列名を取得して元の見やすいDataFrameに戻す
-        feature_names = preprocessor.get_feature_names_out()
-        transformed_train = pd.DataFrame(transformed_train, columns=feature_names)
-        transformed_test = pd.DataFrame(transformed_test, columns=feature_names)
-        print(f"{transformed_train=}")
-        print(f"{transformed_test=}")
-        return (transformed_train, transformed_test)
-
     def get_future(self, train, test):
         # for_predict = train[train["datetime"] >= self.first_day]
         for_predict = train[train.notna()]
@@ -455,17 +380,6 @@ class ProcessedDataset(Dataset):
 
     def my_preprocessing(self, train_df, test_df):
         genere = train_df[["genre"]]
-
-        # all_df = pd.concat([train_df.drop(columns=["genre"]), test_df], axis=1)
-        all_df = pd.concat(
-            [train_df.drop(columns=["genre"]), test_df], axis=0
-        ).reset_index(drop=True)
-
-        split_df = all_df["tempo"].str.split("-", n=1, expand=True)
-        all_df["lower_tempo"] = split_df[0].astype(np.int64)
-        all_df["upper_tempo"] = split_df[1].astype(np.int64)
-        all_df = all_df.drop(columns=["tempo"])
-
         numeric_cols = [
             "popularity",
             "duration_ms",
@@ -483,6 +397,23 @@ class ProcessedDataset(Dataset):
         categorical_cols = [
             "region",
         ]  # One-Hotエンコーディングしたいラベル列
+
+        # all_df = pd.concat([train_df.drop(columns=["genre"]), test_df], axis=1)
+        null_numeric_cols = numeric_cols[0:-2]
+
+        all_df = pd.concat(
+            [train_df.drop(columns=["genre"]), test_df], axis=0
+        ).reset_index(drop=True)
+
+        all_df[null_numeric_cols] = all_df[null_numeric_cols].fillna(
+            train_df[null_numeric_cols].median()
+        )
+
+        split_df = all_df["tempo"].str.split("-", n=1, expand=True)
+        all_df["lower_tempo"] = split_df[0].astype(np.int64)
+        all_df["upper_tempo"] = split_df[1].astype(np.int64)
+        all_df = all_df.drop(columns=["tempo"])
+
         my_scaler = StandardScaler()
 
         preprocessor = ColumnTransformer(
@@ -511,6 +442,7 @@ class ProcessedDataset(Dataset):
         # print(f"{df_concat.columns=}")
         train_df = all_df[all_df["index"] <= 4045]
         test_df = all_df[all_df["index"] > 4045]
+
         preprocessor.fit(train_df)
         # print(f"{tmp_train.shape=}")
         # print(f"{test.shape=}")
@@ -558,6 +490,8 @@ class ProcessedDataset(Dataset):
         train_all = pd.read_csv(self.TRAIN_PATH)
         test_all = pd.read_csv(self.TEST_PATH)
 
+        train_all = train_all.dropna()
+
         self.submit_id = test_all["index"]
         self.original_test_id = test_all["index"]
         self.target_feature = self.config["target_feature"]
@@ -571,9 +505,6 @@ class ProcessedDataset(Dataset):
         self.data = train_all
         self.test = test_all
 
-        # self.label = train["yy"].astype(np.float32).to_numpy()
-        # self.data, self.test = self.onehot(train.drop(["y", "yy"], axis=1), test_all)
-
         # self.target = train_all["y"].astype(np.float32).to_numpy()
         self.data = self.data.astype(np.float32).to_numpy()
         self.test = self.test.astype(np.float32).to_numpy()
@@ -581,10 +512,15 @@ class ProcessedDataset(Dataset):
         unique = self.raw_label.unique()
         self.le = LabelEncoder()
         raw_np_label = self.le.fit_transform(self.label)
+
         # print(f"{raw_np_label.shape=}")
         # self.label = torch.from_numpy(raw_np_label)
         self.label = raw_np_label
         self.label_number = unique.shape[0]
+
+        # print(f"{self.label=}")
+        print(f"{self.label_number=}")
+        print(f"{self.label.min()=}, {self.label.max()=}")
 
         data_to_save = {
             "train": self.data,

@@ -117,12 +117,8 @@ class MyRandomForest(IModel):
             )
 
     def forecast(self, data):
-        # print(f"{data.shape=}, {data=}")
-        if self.proba is True:
-            # y_pred = self.model.predict_proba(data.numpy())[:, 1]
-            y_pred = self.model.predict_proba(data.numpy())
-        else:
-            y_pred = self.model.predict(data.numpy())
+        y_pred = self.model.predict_proba(data.numpy())
+        print(f"forecast:{y_pred=}")
         return torch.tensor(y_pred.astype(np.float32))
 
     def get_model_params(self, trial, model_config):

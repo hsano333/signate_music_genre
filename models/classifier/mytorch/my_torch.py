@@ -11,13 +11,13 @@ from pathlib import Path
 from torch.amp import GradScaler
 
 
-from .reissue_apple.model import Model
+from .reissue_music.model import Model
 
 # modelの切り替え
-from .reissue_apple.manager import BaseManager
+from .reissue_music.manager import BaseManager
 
 # import models.regression.mytorch.music_labeling_103.model
-import models.regression.mytorch.reissue_apple.manager
+import models.classifier.mytorch.reissue_music.manager
 
 from torch.utils.tensorboard import SummaryWriter
 
@@ -34,7 +34,7 @@ import time
 import datetime
 
 
-importlib.reload(models.regression.mytorch.reissue_apple.manager)
+importlib.reload(models.classifier.mytorch.reissue_music.manager)
 
 # BATCH_SIZE = 32
 NUM_WORKERS = 4
@@ -149,7 +149,7 @@ class MyTorch(IModel):
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model = torch.compile(tmp_model.to(self.device))
-        self.model
+        # self.model
         # self.optimizer = self.manager.get_optimizer()
         self.optimizer = None
         self.loss = 0
@@ -238,6 +238,7 @@ class MyTorch(IModel):
                 batch.batch_size,
                 is_optimize,
             )
+            # print(f"{self.loss=}")
             # optimizer.step()の前に実行する
             torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=1.0)
             if is_optimize:

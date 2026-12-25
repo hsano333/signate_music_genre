@@ -248,8 +248,10 @@ class Stacking(IModel):
         # train_label, val_label = label[tr_idx], label[val_idx]
         train_data, val_data = data, data
         train_label, val_label = label, label
-        print(f"{train_data=}")
-        print(f"{train_label=}")
+        print(f"stacking:{train_data=}")
+        print(f"stacking:{train_label=}")
+        print(f"stacking:{train_label=}")
+        print(f"stacking:{val_label=}")
 
         new_train = SimpleDataset(
             train_data,
